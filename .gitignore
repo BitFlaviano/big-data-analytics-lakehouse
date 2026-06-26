@@ -1,0 +1,72 @@
+# ─── DATA ─────────────────────────────────────────────────────────────────────
+data/raw/**
+data/bronze/**
+data/silver/**
+data/gold/**
+!data/raw/.gitkeep
+!data/bronze/.gitkeep
+!data/silver/.gitkeep
+!data/gold/.gitkeep
+
+# ─── PYTHON ──────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+.eggs/
+*.whl
+
+# ─── JUPYTER ─────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+*/.ipynb_checkpoints/*
+.jupyter/
+
+# ─── IDE / EDITOR ────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ─── ENVIRONMENT ─────────────────────────────────────────────────────────────
+.env
+venv/
+.venv/
+env/
+virtualenv/
+
+# ─── DOCKER ─────────────────────────────────────────────────────────────────
+docker/data/
+docker/postgres-data/
+docker/kafka-data/
+
+# ─── AIRFLOW ────────────────────────────────────────────────────────────────
+airflow/logs/
+airflow/airflow.cfg
+airflow/airflow.db
+
+# ─── LOGS ───────────────────────────────────────────────────────────────────
+logs/
+*.log
+
+# ─── SPARK ──────────────────────────────────────────────────────────────────
+spark-warehouse/
+metastore_db/
+derby.log
+
+# ─── DELTA ──────────────────────────────────────────────────────────────────
+_delta_log/
+_checkpoints/
+
+# ─── OS ─────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ─── MISC ──────────────────────────────────────────────────────────────────
+*.parquet
+*.tmp
+.models/
+mlruns/

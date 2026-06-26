@@ -1,0 +1,171 @@
+# =============================================================================
+# Docker Compose - Big Data Analytics Lakehouse
+# =============================================================================
+# Sobe o ambiente completo para desenvolvimento local:
+#   - Jupyter (PySpark + Delta Lake)
+#   - PostgreSQL (banco relacional fonte)
+#   - Airflow (orquestração)
+#   - Kafka + Zookeeper (streaming)
+# =============================================================================
+
+version: "3.9"
+
+x-spark-common: &spark-common
+  build:
+    context: .
+    dockerfile: Dockerfile.spark
+  environment:
+    - SPARK_MODE=worker
+    - SPARK_MASTER_URL=spark://spark-master:7077
+    - PYSPARK_PYTHON=/usr/bin/python3
+  volumes:
+    - ../data:/opt/data
+    - ../scripts:/opt/scripts
+    - ../config:/opt/config
+    - ../notebooks:/opt/notebooks
+  networks:
+    - lakehouse_net
+
+services:
+  # ─── PostgreSQL (Fonte de Dados) ─────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: lakehouse-postgres
+    environment:
+      POSTGRES_DB: vitalis_db
+      POSTGRES_USER: vitalis
+      POSTGRES_PASSWORD: vitalis123
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../sql/ddl:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vitalis"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - lakehouse_net
+
+  # ─── Spark Master ────────────────────────────────────────────────────
+  spark-master:
+    image: bitnami/spark:3.5.1
+    container_name: lakehouse-spark-master
+    environment:
+      - SPARK_MODE=master
+    ports:
+      - "8080:8080"  # UI Spark
+      - "7077:7077"  # Master port
+    volumes:
+      - ../data:/opt/data
+      - ../scripts:/opt/scripts
+      - ../config:/opt/config
+    networks:
+      - lakehouse_net
+
+  # ─── Spark Worker ────────────────────────────────────────────────────
+  spark-worker:
+    image: bitnami/spark:3.5.1
+    container_name: lakehouse-spark-worker
+    depends_on:
+      - spark-master
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=4G
+      - SPARK_WORKER_CORES=2
+      - SPARK_WORKER_INSTANCES=2
+    volumes:
+      - ../data:/opt/data
+      - ../scripts:/opt/scripts
+      - ../config:/opt/config
+    networks:
+      - lakehouse_net
+
+  # ─── Jupyter Notebook ───────────────────────────────────────────────
+  jupyter:
+    image: jupyter/pyspark-notebook:spark-3.5.1
+    container_name: lakehouse-jupyter
+    depends_on:
+      - spark-master
+    ports:
+      - "8888:8888"
+    environment:
+      - JUPYTER_TOKEN=opencode
+      - SPARK_MASTER=spark://spark-master:7077
+      - DELTA_CORE_VERSION=2.4.0
+    volumes:
+      - ../data:/home/jovyan/data
+      - ../scripts:/home/jovyan/scripts
+      - ../notebooks:/home/jovyan/work
+      - ../config:/home/jovyan/config
+    command:
+      - start-notebook.sh
+      - --NotebookApp.token=opencode
+    networks:
+      - lakehouse_net
+
+  # ─── Airflow ─────────────────────────────────────────────────────────
+  airflow:
+    image: apache/airflow:2.9.1-python3.12
+    container_name: lakehouse-airflow
+    depends_on:
+      - postgres
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=postgresql+psycopg2://vitalis:vitalis123@postgres:5432/airflow
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=False
+      - _PIP_ADDITIONAL_REQUIREMENTS=pyspark delta-spark
+    ports:
+      - "8081:8080"
+    volumes:
+      - ../airflow/dags:/opt/airflow/dags
+      - ../airflow/plugins:/opt/airflow/plugins
+      - ../scripts:/opt/scripts
+      - ../data:/opt/data
+      - ../config:/opt/config
+    command: >
+      bash -c "
+        airflow db init &&
+        airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com &&
+        airflow scheduler & airflow webserver
+      "
+    networks:
+      - lakehouse_net
+
+  # ─── Kafka + Zookeeper (Streaming) ──────────────────────────────────
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    container_name: lakehouse-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    networks:
+      - lakehouse_net
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    container_name: lakehouse-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    networks:
+      - lakehouse_net
+
+networks:
+  lakehouse_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  spark_data:

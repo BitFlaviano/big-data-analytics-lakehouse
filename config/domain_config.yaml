@@ -1,0 +1,388 @@
+# =============================================================================
+# CONFIGURAÇÃO DE DOMÍNIO - Big Data Analytics Lakehouse
+# =============================================================================
+# Altere APENAS este arquivo para adaptar o projeto a qualquer segmento.
+# Todas as entidades, métricas e regras de negócio são lidas daqui.
+# =============================================================================
+
+project:
+  name: "big-data-analytics-lakehouse"
+  version: "2.0.0"
+  description: "Projeto moderno de Big Data e Analytics com arquitetura Medallion (Data Lakehouse)"
+
+# ─── DOMÍNIO PRINCIPAL ────────────────────────────────────────────────────────
+domain:
+  name: "saude"                     # saude | educacao | varejo | ecommerce | rh | financeiro | logistica | agro | governo | telecom | industria
+  display_name: "Saúde"
+  company: "Vitalis Saúde S.A."     # Nome da empresa fictícia
+
+  context:
+    problem: "A Vitalis Saúde S.A. enfrenta desafios com dados fragmentados em múltiplos sistemas (prontuário eletrônico, faturamento, estoque de medicamentos, atendimentos), gerando inconsistência nos relatórios gerenciais e atraso na tomada de decisão clínica e administrativa."
+    objective: "Unificar dados clínicos, operacionais e financeiros em um Data Lakehouse para gerar insights em tempo real sobre indicadores de qualidade assistencial, eficiência operacional e desempenho financeiro."
+    indicators:
+      - name: "Taxa de Ocupação Hospitalar"
+        description: "Percentual de leitos ocupados em relação ao total disponível"
+      - name: "Tempo Médio de Permanência"
+        description: "Média de dias que os pacientes permanecem internados"
+      - name: "Custo Médio por Atendimento"
+        description: "Custo médio de cada atendimento realizado"
+      - name: "Taxa de Readmissão em 30 Dias"
+        description: "Percentual de pacientes readmitidos em até 30 dias após alta"
+      - name: "Satisfação do Paciente (NPS)"
+        description: "Net Promoter Score das pesquisas de satisfação"
+
+# ─── FONTES DE DADOS ─────────────────────────────────────────────────────────
+sources:
+  csv:
+    enabled: true
+    path: "data/raw/csv/"
+    description: "Dados cadastrais de pacientes em formato CSV"
+  json:
+    enabled: true
+    path: "data/raw/json/"
+    description: "Dados de atendimentos em formato JSON aninhado"
+  excel:
+    enabled: true
+    path: "data/raw/excel/"
+    description: "Planilhas financeiras de custos e faturamento"
+  api:
+    enabled: true
+    endpoint: "https://api.vitalis-saude.com/v1/"
+    description: "API REST de prontuário eletrônico e agendamentos"
+  relational:
+    enabled: true
+    connection_string: "jdbc:postgresql://localhost:5432/vitalis_db"
+    description: "Banco relacional com dados de médicos, especialidades e convênios"
+  streaming:
+    enabled: true
+    topic: "vitalis.atendimentos.realtime"
+    broker: "localhost:9092"
+    description: "Streaming de dados de monitoramento de pacientes em tempo real (Kafka)"
+
+# ─── ENTIDADES DE NEGÓCIO (DOMAIN ENTITIES) ───────────────────────────────────
+entities:
+  patient:
+    table: "paciente"
+    description: "Dados cadastrais dos pacientes"
+    attributes:
+      - name: "id_paciente"
+        type: "INT"
+        pk: true
+        description: "Identificador único do paciente"
+      - name: "nome"
+        type: "STRING"
+        description: "Nome completo do paciente"
+      - name: "cpf"
+        type: "STRING"
+        description: "CPF do paciente"
+      - name: "data_nascimento"
+        type: "DATE"
+        description: "Data de nascimento"
+      - name: "sexo"
+        type: "STRING"
+        description: "Sexo biológico (M/F)"
+      - name: "telefone"
+        type: "STRING"
+        description: "Telefone de contato"
+      - name: "email"
+        type: "STRING"
+        description: "E-mail do paciente"
+      - name: "id_endereco"
+        type: "INT"
+        fk: true
+        description: "Chave estrangeira para endereço"
+      - name: "id_convenio"
+        type: "INT"
+        fk: true
+        description: "Chave estrangeira para convênio"
+
+  physician:
+    table: "medico"
+    description: "Dados dos médicos"
+    attributes:
+      - name: "id_medico"
+        type: "INT"
+        pk: true
+      - name: "nome"
+        type: "STRING"
+      - name: "crm"
+        type: "STRING"
+      - name: "id_especialidade"
+        type: "INT"
+        fk: true
+      - name: "email"
+        type: "STRING"
+
+  specialty:
+    table: "especialidade"
+    description: "Especialidades médicas"
+    attributes:
+      - name: "id_especialidade"
+        type: "INT"
+        pk: true
+      - name: "nome_especialidade"
+        type: "STRING"
+      - name: "area"
+        type: "STRING"
+
+  appointment:
+    table: "atendimento"
+    description: "Registro de atendimentos realizados"
+    attributes:
+      - name: "id_atendimento"
+        type: "INT"
+        pk: true
+      - name: "id_paciente"
+        type: "INT"
+        fk: true
+      - name: "id_medico"
+        type: "INT"
+        fk: true
+      - name: "id_convenio"
+        type: "INT"
+        fk: true
+      - name: "data_atendimento"
+        type: "TIMESTAMP"
+      - name: "tipo_atendimento"
+        type: "STRING"
+      - name: "custo"
+        type: "DECIMAL(10,2)"
+      - name: "receita"
+        type: "DECIMAL(10,2)"
+      - name: "duracao_minutos"
+        type: "INT"
+      - name: "satisfacao_paciente"
+        type: "INT"
+
+  admission:
+    table: "internacao"
+    description: "Registro de internações hospitalares"
+    attributes:
+      - name: "id_internacao"
+        type: "INT"
+        pk: true
+      - name: "id_paciente"
+        type: "INT"
+        fk: true
+      - name: "id_medico_responsavel"
+        type: "INT"
+        fk: true
+      - name: "data_entrada"
+        type: "TIMESTAMP"
+      - name: "data_saida"
+        type: "TIMESTAMP"
+      - name: "id_leito"
+        type: "INT"
+      - name: "motivo_internacao"
+        type: "STRING"
+      - name: "diagnostico_principal"
+        type: "STRING"
+      - name: "cid_principal"
+        type: "STRING"
+
+  health_plan:
+    table: "convenio"
+    description: "Convênios e planos de saúde"
+    attributes:
+      - name: "id_convenio"
+        type: "INT"
+        pk: true
+      - name: "nome_convenio"
+        type: "STRING"
+      - name: "tipo"
+        type: "STRING"
+      - name: "desconto_percentual"
+        type: "DECIMAL(5,2)"
+
+# ─── DIMENSÕES ────────────────────────────────────────────────────────────────
+dimensions:
+  - name: "DimPaciente"
+    table: "dim_paciente"
+    description: "Dimensão de pacientes"
+    source: "paciente"
+  - name: "DimMedico"
+    table: "dim_medico"
+    description: "Dimensão de médicos"
+    source: "medico"
+  - name: "DimTempo"
+    table: "dim_tempo"
+    description: "Dimensão calendário"
+    source: "gerada"
+  - name: "DimConvenio"
+    table: "dim_convenio"
+    description: "Dimensão de convênios/planos de saúde"
+    source: "convenio"
+  - name: "DimEspecialidade"
+    table: "dim_especialidade"
+    description: "Dimensão de especialidades médicas"
+    source: "especialidade"
+  - name: "DimLocalidade"
+    table: "dim_localidade"
+    description: "Dimensão geográfica (endereços)"
+    source: "endereco"
+  - name: "DimCID"
+    table: "dim_cid"
+    description: "Dimensão de Classificação Internacional de Doenças"
+    source: "cid"
+
+# ─── FATOS ────────────────────────────────────────────────────────────────────
+facts:
+  - name: "FatoAtendimento"
+    table: "fato_atendimento"
+    description: "Fato dos atendimentos realizados"
+    measures:
+      - name: "custo_total"
+        type: "DECIMAL(10,2)"
+        aggregation: "SUM"
+      - name: "receita_total"
+        type: "DECIMAL(10,2)"
+        aggregation: "SUM"
+      - name: "quantidade_atendimentos"
+        type: "INT"
+        aggregation: "COUNT"
+      - name: "duracao_total_minutos"
+        type: "INT"
+        aggregation: "SUM"
+      - name: "satisfacao_media"
+        type: "DECIMAL(3,1)"
+        aggregation: "AVG"
+      - name: "lucro"
+        type: "DECIMAL(10,2)"
+        aggregation: "SUM"
+        expression: "receita_total - custo_total"
+    dimensions:
+      - "DimPaciente"
+      - "DimMedico"
+      - "DimTempo"
+      - "DimConvenio"
+      - "DimEspecialidade"
+      - "DimLocalidade"
+    grain: "Cada linha representa um atendimento médico"
+
+  - name: "FatoInternacao"
+    table: "fato_internacao"
+    description: "Fato das internações hospitalares"
+    measures:
+      - name: "dias_internacao"
+        type: "INT"
+        aggregation: "SUM"
+      - name: "quantidade_internacoes"
+        type: "INT"
+        aggregation: "COUNT"
+      - name: "taxa_ocupacao"
+        type: "DECIMAL(5,2)"
+        aggregation: "AVG"
+        expression: "dias_internacao / (capacidade_total * dias_periodo)"
+    dimensions:
+      - "DimPaciente"
+      - "DimMedico"
+      - "DimTempo"
+      - "DimConvenio"
+    grain: "Cada linha representa uma internação hospitalar"
+
+  - name: "FatoFinanceiro"
+    table: "fato_financeiro"
+    description: "Fato financeiro consolidado (faturamento, custos)"
+    measures:
+      - name: "receita_liquida"
+        type: "DECIMAL(10,2)"
+        aggregation: "SUM"
+      - name: "custo_operacional"
+        type: "DECIMAL(10,2)"
+        aggregation: "SUM"
+      - name: "margem_liquida"
+        type: "DECIMAL(5,2)"
+        aggregation: "AVG"
+        expression: "(receita_liquida - custo_operacional) / receita_liquida * 100"
+      - name: "faturamento_bruto"
+        type: "DECIMAL(10,2)"
+        aggregation: "SUM"
+    dimensions:
+      - "DimTempo"
+      - "DimConvenio"
+      - "DimPaciente"
+    grain: "Cada linha representa um lançamento financeiro"
+
+# ─── KPIs / MÉTRICAS ──────────────────────────────────────────────────────────
+kpis:
+  - name: "Taxa de Ocupação"
+    formula: "(SUM(dias_internacao) / (capacidade_total * dias_periodo)) * 100"
+    target: "> 85%"
+    frequency: "Diário"
+  - name: "Tempo Médio de Permanência"
+    formula: "AVG(dias_internacao)"
+    target: "< 5 dias"
+    frequency: "Mensal"
+  - name: "Custo Médio por Atendimento"
+    formula: "SUM(custo_total) / COUNT(id_atendimento)"
+    target: "< R$ 350,00"
+    frequency: "Mensal"
+  - name: "Taxa de Readmissão 30 dias"
+    formula: "(Pacientes readmitidos em 30 dias / Total de altas) * 100"
+    target: "< 10%"
+    frequency: "Mensal"
+  - name: "NPS Médio"
+    formula: "AVG(satisfacao_paciente)"
+    target: "> 75"
+    frequency: "Semanal"
+  - name: "Receita por Paciente"
+    formula: "SUM(receita_total) / COUNT(DISTINCT id_paciente)"
+    target: "> R$ 500,00"
+    frequency: "Mensal"
+  - name: "Margem Líquida"
+    formula: "((SUM(receita_total) - SUM(custo_total)) / SUM(receita_total)) * 100"
+    target: "> 20%"
+    frequency: "Mensal"
+
+# ─── STORAGE / DELTA LAKE ─────────────────────────────────────────────────────
+storage:
+  bronze:
+    format: "delta"
+    mode: "append"
+    partition_by: ["ano", "mes"]
+  silver:
+    format: "delta"
+    mode: "overwrite"
+    partition_by: ["ano", "mes"]
+  gold:
+    format: "delta"
+    mode: "overwrite"
+    partition_by: []
+  compression: "snappy"
+  checkpoint_interval: 10
+
+# ─── QUALITY CHECKS ───────────────────────────────────────────────────────────
+quality:
+  rules:
+    - table: "paciente"
+      checks:
+        - type: "not_null"
+          column: "cpf"
+          severity: "error"
+        - type: "unique"
+          column: "cpf"
+          severity: "error"
+        - type: "not_null"
+          column: "nome"
+          severity: "error"
+        - type: "date_range"
+          column: "data_nascimento"
+          min: "1900-01-01"
+          max: "2024-12-31"
+          severity: "warn"
+    - table: "atendimento"
+      checks:
+        - type: "not_null"
+          column: "id_paciente"
+          severity: "error"
+        - type: "not_null"
+          column: "data_atendimento"
+          severity: "error"
+        - type: "positive"
+          column: "custo"
+          severity: "warn"
+        - type: "range"
+          column: "satisfacao_paciente"
+          min: 0
+          max: 100
+          severity: "error"
